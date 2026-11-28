@@ -24,12 +24,14 @@ import { BaseResponse } from '@/types'
 
 /** 请求配置常量 */
 const REQUEST_TIMEOUT = 15000
+const REFRESH_RETRY_DELAY = 5000
 const LOGOUT_DELAY = 500
 const UNAUTHORIZED_DEBOUNCE_TIME = 3000
 
 /** 401防抖状态 */
 let isUnauthorizedErrorShown = false
 let refreshing: Promise<string> | null = null
+let deferredRefresh: { token: string; until: number } | undefined
 
 function refreshSession(): Promise<string> {
   const user = useUserStore()
@@ -88,13 +90,24 @@ axiosInstance.interceptors.request.use(
   async (request: InternalAxiosRequestConfig) => {
     request.baseURL = dawnConfig.apiBase
     const user = useUserStore()
-    if (
-      user.refreshToken &&
-      user.tokenExpiresAt &&
-      user.tokenExpiresAt - Date.now() < 5 * 60_000 &&
-      !request.url?.startsWith('/auth/')
-    )
-      await refreshSession()
+    if (user.refreshToken && user.tokenExpiresAt && !request.url?.startsWith('/auth/')) {
+      const token = user.refreshToken
+      const remaining = user.tokenExpiresAt - Date.now()
+      const inBackoff =
+        remaining > 0 && deferredRefresh?.token === token && deferredRefresh.until > Date.now()
+      if (remaining < 5 * 60_000 && !inBackoff) {
+        try {
+          await refreshSession()
+          deferredRefresh = undefined
+        } catch (error) {
+          const status = axios.isAxiosError(error) ? error.response?.status : undefined
+          const temporary =
+            axios.isAxiosError(error) && (status == null || status === 429 || status >= 500)
+          if (!temporary || !user.accessToken || user.tokenExpiresAt <= Date.now()) throw error
+          deferredRefresh = { token, until: Date.now() + REFRESH_RETRY_DELAY }
+        }
+      }
+    }
     const { accessToken, language } = user
     request.headers.set('Accept-Language', language)
     if (accessToken && !request.headers.has('Authorization')) {

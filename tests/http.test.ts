@@ -311,6 +311,24 @@ test('HTTP凭证、请求参数和错误响应', async (t) => {
     refreshUnavailable = false
     user.setToken('fresh', 'rotated')
   })
+  await t.test('提前刷新遇到503时使用有效凭证，并在退避期间避免再次刷新', async () => {
+    refreshUnavailable = true
+    user.setToken('fresh', 'refresh-with-valid-access', 60)
+    const before = refreshes
+    try {
+      for (let i = 0; i < 2; i++) {
+        const result = await request.get({ url: '/records' })
+        assert.equal(result.authorization, 'Bearer fresh')
+      }
+      assert.equal(refreshes - before, 1)
+      user.tokenExpiresAt = Date.now() - 1
+      await assert.rejects(request.get({ url: '/records', showErrorMessage: false }), { code: 503 })
+      assert.equal(refreshes - before, 2)
+    } finally {
+      refreshUnavailable = false
+      user.setToken('fresh', 'rotated')
+    }
+  })
   await t.test('WS恢复凭证过期只重建连接，不刷新登录或注销', async () => {
     const saved = new Map([['dawn.ws.resume:undefined', 'expired-resume']])
     let onConnect: (url: string) => void
