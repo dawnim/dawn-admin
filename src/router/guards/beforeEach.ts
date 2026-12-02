@@ -127,13 +127,6 @@ function openLoading(): void {
   loadingService.showLoading()
 }
 
-function shouldShowRouteLoading(
-  to: RouteLocationNormalized,
-  userStore: ReturnType<typeof useUserStore>
-): boolean {
-  return userStore.isLogin && shouldInitializeDynamicRoutes(to)
-}
-
 async function handleRouteGuard(
   to: RouteLocationNormalized,
   from: RouteLocationNormalized,
@@ -143,7 +136,8 @@ async function handleRouteGuard(
   const settingStore = useSettingStore()
   const userStore = useUserStore()
 
-  if (settingStore.showNprogress) {
+  const cachedTab = to.meta.keepAlive && useWorktabStore().getTab(to.path)
+  if (!cachedTab && settingStore.showNprogress) {
     NProgress.start()
   }
 
@@ -151,7 +145,7 @@ async function handleRouteGuard(
     return
   }
 
-  if (shouldShowRouteLoading(to, userStore)) {
+  if (!cachedTab && userStore.isLogin && shouldInitializeDynamicRoutes(to)) {
     openLoading()
   }
 

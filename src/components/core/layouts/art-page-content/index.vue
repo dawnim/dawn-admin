@@ -14,29 +14,42 @@
       </div>
     </div>
 
-    <RouterView v-if="isRefresh" v-slot="{ Component, route }" :style="contentStyle">
-      <!-- 缓存路由动画 -->
-      <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
-        <KeepAlive :max="10" :exclude="keepAliveExclude">
+    <div class="grid grid-cols-1">
+      <RouterView v-slot="{ Component, route }">
+        <template v-for="path in cachePaths" :key="path">
+          <Transition
+            v-if="refreshingPath !== path"
+            :name="showTransitionMask ? '' : actualTransition"
+            mode="out-in"
+            appear
+          >
+            <KeepAlive :max="path ? 1 : 10">
+              <component
+                v-if="route.meta.keepAlive && activeCache === path"
+                :is="Component"
+                :key="route.path"
+                class="art-page-view col-start-1 row-start-1"
+                :style="contentStyle"
+              />
+            </KeepAlive>
+          </Transition>
+        </template>
+        <Transition
+          v-if="refreshingPath === undefined"
+          :name="showTransitionMask ? '' : actualTransition"
+          mode="out-in"
+          appear
+        >
           <component
-            class="art-page-view"
+            v-if="!route.meta.keepAlive"
             :is="Component"
             :key="route.path"
-            v-if="route.meta.keepAlive"
+            class="art-page-view col-start-1 row-start-1"
+            :style="contentStyle"
           />
-        </KeepAlive>
-      </Transition>
-
-      <!-- 非缓存路由动画 -->
-      <Transition :name="showTransitionMask ? '' : actualTransition" mode="out-in" appear>
-        <component
-          class="art-page-view"
-          :is="Component"
-          :key="route.path"
-          v-if="!route.meta.keepAlive"
-        />
-      </Transition>
-    </RouterView>
+        </Transition>
+      </RouterView>
+    </div>
 
     <!-- 全屏页面切换过渡遮罩（用于提升页面切换视觉体验） -->
     <Teleport to="body">
@@ -59,9 +72,22 @@
   const route = useRoute()
   const { containerMinHeight } = useAutoLayoutHeight()
   const { pageTransition, containerWidth, refresh } = storeToRefs(useSettingStore())
-  const { keepAliveExclude } = storeToRefs(useWorktabStore())
+  const { opened } = storeToRefs(useWorktabStore())
 
-  const isRefresh = shallowRef(true)
+  // 每个已打开的缓存标签持有自己的页面；未使用标签栏的路由沿用普通路由缓存。
+  const cachePaths = computed(() => [
+    '',
+    ...opened.value.filter((tab) => tab.keepAlive).map((tab) => tab.path)
+  ])
+  const activeCache = ref('')
+  watch(
+    () => route.path,
+    (path) => {
+      activeCache.value = cachePaths.value.includes(path) ? path : ''
+    },
+    { immediate: true }
+  )
+  const refreshingPath = ref<string>()
   const isOpenRouteInfo = import.meta.env.VITE_OPEN_ROUTE_INFO
   const showTransitionMask = ref(false)
 
@@ -114,14 +140,11 @@
     minHeight: containerMinHeight.value
   }))
 
-  const reload = () => {
-    isRefresh.value = false
-    nextTick(() => {
-      isRefresh.value = true
-    })
-  }
-
-  watch(refresh, reload, { flush: 'post' })
+  watch(refresh, async () => {
+    refreshingPath.value = activeCache.value
+    await nextTick()
+    refreshingPath.value = undefined
+  })
 
   // 组件挂载后标记首次加载完成
   onMounted(() => {

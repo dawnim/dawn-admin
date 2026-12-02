@@ -306,10 +306,7 @@
     if (!document.hidden) load(true)
   }, 3000)
   onMounted(() => load())
-  onActivated(() => {
-    resume()
-    load(!!info.value.pid)
-  })
+  onActivated(resume)
   onDeactivated(pause)
 </script>
 

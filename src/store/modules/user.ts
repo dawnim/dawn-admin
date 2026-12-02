@@ -229,9 +229,7 @@ export const useUserStore = defineStore(
 
       // 不同用户登录，清空工作台标签页
       if (String(currentUserId) !== lastUserId) {
-        const worktabStore = useWorktabStore()
-        worktabStore.opened = []
-        worktabStore.keepAliveExclude = []
+        useWorktabStore().clearAll()
       }
 
       // 清除临时存储

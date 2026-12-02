@@ -25,7 +25,6 @@
  *
  * - 智能标签页复用（同路由名称复用）
  * - 固定标签页保护（不可关闭）
- * - KeepAlive 缓存排除管理
  * - 路由有效性验证
  * - 首页自动保留
  *
@@ -47,7 +46,6 @@ import { useCommon } from '@/hooks/core/useCommon'
 interface WorktabState {
   current: Partial<WorkTab>
   opened: WorkTab[]
-  keepAliveExclude: string[]
 }
 
 /**
@@ -59,7 +57,6 @@ export const useWorktabStore = defineStore(
     // 状态定义
     const current = ref<Partial<WorkTab>>({})
     const opened = ref<WorkTab[]>([])
-    const keepAliveExclude = ref<string[]>([])
 
     // 计算属性
     const hasOpenedTabs = computed(() => opened.value.length > 0)
@@ -115,11 +112,6 @@ export const useWorktabStore = defineStore(
       if (!tab.path) {
         console.warn('尝试打开无效的标签页')
         return
-      }
-
-      // 从 keepAlive 排除列表中移除
-      if (tab.name) {
-        removeKeepAliveExclude(tab.name)
       }
 
       // 先根据路由名称查找（应对动态路由参数导致的多开问题），找不到再根据路径查找
@@ -198,11 +190,6 @@ export const useWorktabStore = defineStore(
       // 从标签页列表中移除
       opened.value.splice(targetIndex, 1)
 
-      // 处理缓存排除
-      if (targetTab?.name) {
-        addKeepAliveExclude(targetTab)
-      }
-
       const { homePath } = useCommon()
 
       // 如果关闭后无标签页，跳转首页
@@ -242,9 +229,6 @@ export const useWorktabStore = defineStore(
         return
       }
 
-      // 标记为缓存排除
-      markTabsToRemove(closableLeftTabs)
-
       // 移除左侧可关闭的标签页
       opened.value = opened.value.filter(
         (tab, index) => index >= targetIndex || !isTabClosable(tab)
@@ -276,9 +260,6 @@ export const useWorktabStore = defineStore(
         console.warn('右侧没有可关闭的标签页')
         return
       }
-
-      // 标记为缓存排除
-      markTabsToRemove(closableRightTabs)
 
       // 移除右侧可关闭的标签页
       opened.value = opened.value.filter(
@@ -312,9 +293,6 @@ export const useWorktabStore = defineStore(
         return
       }
 
-      // 标记为缓存排除
-      markTabsToRemove(closableTabs)
-
       // 只保留当前标签和固定标签
       opened.value = opened.value.filter((tab) => tab.path === path || !isTabClosable(tab))
 
@@ -341,9 +319,6 @@ export const useWorktabStore = defineStore(
         return
       }
 
-      // 标记为缓存排除
-      markTabsToRemove(closableTabs)
-
       // 保留不可关闭的标签页和首页（当没有固定标签时）
       opened.value = opened.value.filter((tab) => {
         return !isTabClosable(tab) || (!hasFixedTabs && tab.path === homePath.value)
@@ -362,37 +337,6 @@ export const useWorktabStore = defineStore(
 
       current.value = targetTab
       safeRouterPush(targetTab)
-    }
-
-    /**
-     * 将指定选项卡添加到 keepAlive 排除列表中
-     */
-    const addKeepAliveExclude = (tab: WorkTab): void => {
-      if (!tab.keepAlive || !tab.name) return
-
-      if (!keepAliveExclude.value.includes(tab.name)) {
-        keepAliveExclude.value.push(tab.name)
-      }
-    }
-
-    /**
-     * 从 keepAlive 排除列表中移除指定组件名称
-     */
-    const removeKeepAliveExclude = (name: string): void => {
-      if (!name) return
-
-      keepAliveExclude.value = keepAliveExclude.value.filter((item) => item !== name)
-    }
-
-    /**
-     * 将传入的一组选项卡的组件名称标记为排除缓存
-     */
-    const markTabsToRemove = (tabs: WorkTab[]): void => {
-      tabs.forEach((tab) => {
-        if (tab.name) {
-          addKeepAliveExclude(tab)
-        }
-      })
     }
 
     /**
@@ -482,7 +426,6 @@ export const useWorktabStore = defineStore(
     const clearAll = (): void => {
       current.value = {}
       opened.value = []
-      keepAliveExclude.value = []
     }
 
     /**
@@ -491,8 +434,7 @@ export const useWorktabStore = defineStore(
     const getStateSnapshot = (): WorktabState => {
       return {
         current: { ...current.value },
-        opened: [...opened.value],
-        keepAliveExclude: [...keepAliveExclude.value]
+        opened: [...opened.value]
       }
     }
 
@@ -528,7 +470,6 @@ export const useWorktabStore = defineStore(
       // 状态
       current,
       opened,
-      keepAliveExclude,
 
       // 计算属性
       hasOpenedTabs,
@@ -551,9 +492,6 @@ export const useWorktabStore = defineStore(
       findTabIndex,
       getTab,
       isTabClosable,
-      addKeepAliveExclude,
-      removeKeepAliveExclude,
-      markTabsToRemove,
       getTabTitle,
       updateTabTitle,
       resetTabTitle

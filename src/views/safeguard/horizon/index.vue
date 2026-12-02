@@ -589,10 +589,7 @@
     if (!document.hidden) refresh(true)
   }, 5000)
   onMounted(() => refresh())
-  onActivated(() => {
-    resume()
-    refresh(true)
-  })
+  onActivated(resume)
   onDeactivated(pause)
 </script>
 <style scoped>
